@@ -40,6 +40,11 @@ ci/build.sh --lattice /path/to/LatticeC              # -> out/CYBR160.PRG
 It downloads the open-source [EmuTOS](https://emutos.sourceforge.io/) as the operating system, so no Atari ROM is needed either.
 Building inside the Lattice IDE also works — see [`docs/porting-notes.md`](docs/porting-notes.md).
 
+## Download
+
+Get the ready-to-run program from the [releases page](https://github.com/braveness23/CyberSample/releases). The zip contains `CYBR160.PRG`,
+a sample WAV to try, and the license.
+
 ## Running
 
 Mount a folder as drive C: in Hatari (`--harddrive`), in **ST high resolution (mono)**, and run `CYBR160.PRG`.
@@ -60,10 +65,14 @@ attic/      scratch files from the original source tree, kept for history
 
 ## Status / ideas
 
-Builds and runs; loading and displaying samples verified. **Not yet exercised** in the revival: playback and MIDI sample dump
-(no MIDI hardware in the emulator setup). Ideas: a dedicated *File > WAV…* menu entry (needs a resource edit), WAV export,
+Builds and runs; loading, editing with Undo, and MIDI sample dump (Get and Send) are tested in Hatari with EmuTOS, the latter against
+a virtual sampler ([testing](docs/testing.md)). **Not yet tested:** real Atari hardware, Atari's own TOS, real MIDI hardware, and audio playback.
+Ideas: a dedicated *File > WAV…* menu entry (needs a resource edit), WAV export,
 stereo handling, rebuilding the older `CYBR159` tree and the CYBRWAVE tool.
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE). This covers the program, its source and the `MORTAR16.WAV` sample in the release.
+
+[`docs/history/AGREEMNT.TXT`](docs/history/AGREEMNT.TXT) is the 1993 beta-test agreement, kept only as a historical document. Its
+"do not copy" terms no longer apply: the MIT license replaces them.
