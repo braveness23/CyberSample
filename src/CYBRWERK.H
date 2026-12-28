@@ -210,7 +210,6 @@ extern OBJECT HLP[];
 #define HLP_CANCEL 4
 #define HLP_NORM 5
 extern char ALERT_QUIT[];
-extern char ALERT_ABOUT[];
 extern char ALERT_MEMORY[];
 extern char ALERT_NSUPPORT[];
 extern char ALERT_NOEDIT[];
