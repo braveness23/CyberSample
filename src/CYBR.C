@@ -143,7 +143,7 @@ mode_1( void )
 				case MN_SELECTED :
 					if( msg[3] ) menu_tnormal( CYBMENU, msg[3], FALSE );	// highlight menubar only if msg[3] != 0
 					switch( msg[4] ) {
-						case MN_ABOUT : form_alert( 1, ALERT_ABOUT );	break;
+						case MN_ABOUT : hndl_about();	break;
 						case MN_OPEN :
 							open_sd( t, NULL );
 							break;

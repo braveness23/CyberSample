@@ -7,7 +7,7 @@ ui_args "$@" || exit 2
 trap ui_stop EXIT
 ui_start
 img=$(shot 1_boot)
-# the title bar of the main window is drawn: the region holding "CyberSample v.160" has plenty of dark pixels
+# the title bar of the main window is drawn: the region holding "CyberSample v.161" has plenty of dark pixels
 expect "main window drawn (title bar has text)" gt "$(dark_pixels "$img" 440 208 590 224)" 300
 menu 260 193; click 290 214 2                      # "CyberSample" menu > About CyberSample...
 about=$(shot 2_about)
