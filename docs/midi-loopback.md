@@ -51,6 +51,20 @@ offsets in the raw MIDI input buffer, so any real-time byte shifted the packet a
 seen with a live sequencer's clock merged in). Fixed in #33: during Get and Send the MIDI input vector is a small filter
 (`_midifilter` in `src/MIDI.S`) that drops `F8`-`FF` before they reach the buffer; both splices now PASS.
 
+## A sampler that says NAK, WAIT or CANCEL (`--send-fault`)
+
+`--send-fault nak|wait|cancel` makes the virtual sampler answer packet 2 of a Send with that message instead of ACK, and checks
+that the program obeys:
+
+* **nak**: packet 2 must come again, and the finished sample must still be bit-exact.
+* **wait**: nothing may be sent for 8 s, which is longer than the program's no-answer timeout; after the ACK the dump goes on. The
+  header is also answered with WAIT and ACK back to back, as an Akai S3000XL does.
+* **cancel**: nothing more may be sent.
+
+v1.61 failed all three: it went on after any 6 bytes, whatever they said. `run_matrix.sh` runs them after its other combinations.
+
+To test against real sampler firmware instead of this virtual one, see `sds-software-samplers.md`.
+
 ## MIDI thru under load (`run_thru_stress.sh`)
 
 `tests/midi/clock_feeder.py` streams a 120 BPM clock (48 bytes/s) into the ST and logs every byte echoed back; the script
