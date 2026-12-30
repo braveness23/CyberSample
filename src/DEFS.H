@@ -242,6 +242,14 @@ typedef struct {
 #define midi_stat() bios( 1, 3 )
 #define FLUSH_MIDI_BUFFER midibuf->ibufhd = 0; midibuf->ibuftl = 0;
 
+/* SDS handshake messages: F0 7E device <code> packet F7 */
+#define SDS_WAIT 0x7c
+#define SDS_CANCEL 0x7d
+#define SDS_NAK 0x7e
+#define SDS_ACK 0x7f
+#define SDS_ESC 1			/* not a message: the user pressed Esc */
+#define SDS_TRIES 10		/* how often to send a NAKed message */
+
 #ifdef CYBERSAMPLE
 
 #include <dos.h>
