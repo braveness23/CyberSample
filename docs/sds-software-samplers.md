@@ -35,7 +35,7 @@ SEND from its Sample Manager while CyberSample is waiting for the header.
 
 ## Results: CyberSample against a real Akai S3000XL OS
 
-Run 2026-12-30. `CYBR160.PRG` (v1.61) in Hatari 2.6.1 (EmuTOS 1.3, real speed), joined by ALSA virtual MIDI ports to MAME 0.285
+Run 2026-12-30. `CYBR160.PRG` (v1.60) in Hatari 2.6.1 (EmuTOS 1.3, real speed), joined by ALSA virtual MIDI ports to MAME 0.285
 `s3000xl` running Akai OS 2.00. No plugin or plugin host is involved. After each step a separate program read the sample back
 out of the Akai over SDS and compared it word for word.
 
@@ -49,7 +49,7 @@ out of the Akai over SDS and compared it word for word.
 What the Akai does on the wire:
 
 * Answers a remote dump request, so Get needs nothing pressed on the Akai. No reply for a sample that does not exist.
-* **Replies WAIT, then ACK, to every Send header.** v1.61 took the WAIT as permission to start. It got away with it because
+* **Replies WAIT, then ACK, to every Send header.** v1.60 took the WAIT as permission to start. It got away with it because
   the ACK arrived before the first packet went out (2 ms after the WAIT in the first Send).
 * If nothing ACKs its header, it waits about 3 s and then sends open loop.
 * Loop points do travel in the standard SDS header, contrary to how the manual reads.
@@ -72,7 +72,7 @@ One bit of packet 3 was flipped between the ST and the Akai during a Send. The A
 
 | Build | What it did next | Akai's stored copy |
 |---|---|---|
-| v1.61 | sent packet 4 | wrong: the damaged word was kept, with no warning on either side |
+| v1.60 | sent packet 4 | wrong: the damaged word was kept, with no warning on either side |
 | with the fix | sent packet 3 again | exact: 0 of 256 words differ |
 
 The first three tests above were repeated with the fixed build, with the same results.
@@ -118,9 +118,9 @@ These are computer-side tools, not samplers, but they are independent SDS implem
 
 ## Send and the handshake
 
-v1.61 treated any 6-byte answer as permission to go on. Measured at real speed, with a sampler that changed its answer to packet 2:
+Releases up to v1.61 treated any 6-byte answer as permission to go on. Measured at real speed, with a sampler that changed its answer to packet 2 (v1.61 failed the same three cases):
 
-| Answer to packet 2 | Correct sender | v1.61 |
+| Answer to packet 2 | Correct sender | v1.60 |
 |---|---|---|
 | nothing (control) | times out | sent packet 3 after 4.21 s |
 | NAK | sends packet 2 again | sent packet 3 after 0.07 s; packet 2 never resent |
