@@ -14,6 +14,10 @@ def check(ok, msg):
     print(("ok   " if ok else "FAIL ") + msg)
     if not ok: fails.append(msg)
 
+if r.get("fault"): check(r["fault_ok"], "obeys %s: %s" % (r["fault"].upper(), r["fault_note"]))
+if r.get("fault") == "cancel":                       # the dump was meant to stop, so there is nothing else to compare
+    print("PASS" if not fails else "FAILED (%d)" % len(fails)); sys.exit(1 if fails else 0)
+
 bits = r["format"]
 check(bits == a.send_format, "header format is %d (Send dialog asked for %d)" % (bits, a.send_format))
 # what the Atari held after Get is the served sample at the served precision; Send can't add precision

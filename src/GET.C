@@ -276,13 +276,80 @@ hndl_send( SD_HEADER *samp )
 	bits = ( format == SEND_16 ) ? 16 : 12;
 	words = ( trunc_to_loop && samp->Loop1End > 0 ) ? samp->Loop1End : samp->SampLength;	// what transmit_stnd_data will send
 	pack_header( &h, samp, bits, words );
-	FLUSH_MIDI_BUFFER;
-	Midiws( 20, (char *)&h );
-	transmit_stnd_data( samp, trunc_to_loop, bits );
+	transmit_stnd_data( samp, &h, trunc_to_loop, bits );
+}
+
+/*********************************************************************
+* Wait for the sampler's answer to a dump header or packet. Returns
+* SDS_ACK, SDS_NAK, SDS_CANCEL, SDS_ESC (user pressed Esc) or 0 if
+* nothing came. After a WAIT the sampler may take as long as it likes,
+* so only Esc ends the wait. Messages are read byte by byte because a
+* WAIT and the ACK after it can both be in the buffer already. Anything
+* that isn't a handshake message is ignored.
+*********************************************************************/
+
+short
+get_handshake( void )
+{
+	long count = 0;
+	short waiting = FALSE;
+	short n = 0;				// how many bytes of a handshake message have been matched
+	short b, code = 0;
+
+	for( ;; ) {
+		if( midibuf->ibufhd == midibuf->ibuftl ) {
+			if( waiting ) {
+				while( Bconstat(2) )
+					if( (char)Bconin(2) == 0x1b ) return SDS_ESC;
+			}
+			else if( count++ > 300000 ) return 0;
+			continue;
+		}
+		b = (short)( Bconin(3) & 0xff );
+		if( b == 0xf0 ) n = 1;
+		else switch( n ) {
+			case 1 :								// universal non-real-time
+				n = ( b == 0x7e ) ? 2 : 0;
+				break;
+			case 2 :								// device number: any
+			case 4 :								// packet number: any
+				n++;
+				break;
+			case 3 :
+				code = b;
+				n = 4;
+				break;
+			case 5 :
+				n = 0;
+				if( b != 0xf7 ) break;
+				if( code == SDS_WAIT ) waiting = TRUE;
+				else if( code == SDS_ACK || code == SDS_NAK || code == SDS_CANCEL ) return code;
+				break;
+		}
+	}
+}
+
+/*********************************************************************
+* Send one header or packet, again if the sampler NAKs it. Returns the
+* last answer from get_handshake().
+*********************************************************************/
+
+short
+send_until_ack( short last_byte, char *msg )
+{
+	short tries, reply;
+
+	for( tries = 0; tries < SDS_TRIES; tries++ ) {
+		FLUSH_MIDI_BUFFER;							// before sending, so the answer can't be thrown away
+		Midiws( last_byte, msg );
+		reply = get_handshake();
+		if( reply != SDS_NAK ) break;
+	}
+	return reply;
 }
 
 short 
-transmit_stnd_data( SD_HEADER *samp, short truncate, short bits )
+transmit_stnd_data( SD_HEADER *samp, STND_HEADER *h, short truncate, short bits )
 {
 	STND_PACKET p;
 	long packets;
@@ -294,6 +361,7 @@ transmit_stnd_data( SD_HEADER *samp, short truncate, short bits )
 	unsigned short temp;
 	long count;
 	short handshake_flag = TRUE;
+	short reply;
 	short temp2;
 	GRECT r;
 	
@@ -312,28 +380,15 @@ transmit_stnd_data( SD_HEADER *samp, short truncate, short bits )
 	p.sub_id = 0x02;
 	p.eox = 0xf7;
 
-	count = 0;
-	while( midibuf->ibuftl < 6 ) 
-		if( count++ > 300000 ) {
-			handshake_flag = FALSE;
-			break;
-		}
+	reply = send_until_ack( 20, (char *)h );
+	if( reply == 0 ) handshake_flag = FALSE;				// no answer: send without a handshake
 
 	for( packet_no = 0; packet_no < packets; packet_no++ ) {
 
-
 		while( Bconstat(2) ) 
-			if( (char)Bconin(2) == 0x1b ) return FALSE;
+			if( (char)Bconin(2) == 0x1b ) reply = SDS_ESC;
 
-		if( handshake_flag ) {
-			count = 0;
-			while( midibuf->ibuftl < 6 ) 
-				if( count++ > 300000 ) {
-					handshake_flag = FALSE;
-					break;
-				}
-		}
-		else for( count = 0; count < 1000; count++ );
+		if( reply == SDS_NAK || reply == SDS_CANCEL || reply == SDS_ESC ) break;
 
 		p.packet_no = (char)( packet_no & 0x7f );
 		for( byte = 0, word = 0; word < spp; word++ ) {
@@ -344,14 +399,34 @@ transmit_stnd_data( SD_HEADER *samp, short truncate, short bits )
 				p.data[byte++] = (char)( temp << 5 ) & 0x7f;
 		}
 		for( x = 1, p.checksum = 0; x < 125; x++ ) p.checksum ^= cp[x];
-		Midiws( 126, (char *)&p );
-		FLUSH_MIDI_BUFFER;
+
+		if( handshake_flag ) {
+			reply = send_until_ack( 126, (char *)&p );
+			if( reply == 0 ) handshake_flag = FALSE;
+		}
+		else {
+			for( count = 0; count < 1000; count++ );
+			Midiws( 126, (char *)&p );
+		}
 
 		temp2 = STATUS[STAT_MARKER].ob_width;
 		STATUS[STAT_MARKER].ob_width = ( STATUS[STAT_BAR].ob_width * ( packet_no + 1 ) ) / packets;
 		if( temp2 != STATUS[STAT_MARKER].ob_width )
 			objc_draw( STATUS, STAT_MARKER, MAX_DEPTH, ELTS( r ) );
-		}
+	}
+
+	switch( reply ) {
+		case SDS_NAK :
+			Cancel( device, 0 );
+			form_alert( 1, "[1][The sampler kept rejecting|the data. Send stopped.][ OK ]" );
+			return FALSE;
+		case SDS_CANCEL :
+			form_alert( 1, "[1][The sampler cancelled|the dump.][ OK ]" );
+			return FALSE;
+		case SDS_ESC :
+			Cancel( device, 0 );
+			return FALSE;
+	}
 	return TRUE;
 }
 

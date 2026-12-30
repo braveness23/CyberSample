@@ -78,6 +78,8 @@ def handshake(link, timeout=5):
 
 def ack(dev, pp): return [0xf0, 0x7e, dev, 0x7f, pp & 0x7f, 0xf7]
 def nak(dev, pp): return [0xf0, 0x7e, dev, 0x7e, pp & 0x7f, 0xf7]
+def cancel(dev, pp): return [0xf0, 0x7e, dev, 0x7d, pp & 0x7f, 0xf7]
+def wait(dev, pp): return [0xf0, 0x7e, dev, 0x7c, pp & 0x7f, 0xf7]
 
 RT_SPLICE = None   # (byte, every): set by --rt-splice / --rt-every
 
@@ -118,13 +120,33 @@ def serve(link, dev, samples, bits, rate):
             link.say("FAIL packet", pp, "never ACKed"); return False
     link.say("serve complete"); return True
 
-def receive(link, hdr, result_path):
+FAULT_AT = 2       # packet that gets the --send-fault answer
+WAIT_FOR = 8       # seconds to hold the sender with WAIT: longer than CyberSample's no-answer timeout (~4 s at real speed)
+
+def fault_answer(link, dev, pp, fault):
+    """Answer packet pp with something other than ACK and see whether the sender obeys. Returns (obeyed, what happened)."""
+    if fault == "nak":
+        link.send(nak(dev, pp), "nak (fault)"); m = link.next_msg(5)
+        if m: link.buf[:0] = bytes(m)                # leave it for receive() to handle
+        return bool(m) and len(m) == 127 and m[4] == pp & 0x7f, "after NAK of packet %d came %s" % (pp, describe(m))
+    if fault == "wait":
+        link.send(wait(dev, pp), "wait (fault)"); m = link.next_msg(WAIT_FOR)
+        return m is None, "during a %d s WAIT came %s" % (WAIT_FOR, describe(m))
+    link.send(cancel(dev, pp), "cancel (fault)"); m = link.next_msg(WAIT_FOR)
+    return m is None, "after CANCEL came %s" % describe(m)
+
+def describe(m):
+    return "nothing" if m is None else "packet %d" % m[4] if len(m) == 127 else "message " + bytes(m).hex(" ")
+
+def receive(link, hdr, result_path, fault=None):
     """Atari is sending a dump: ACK the header, collect packets, write result JSON."""
+    fault_ok = fault_note = None
     dev = hdr[2]; bits = hdr[6]
     period = from7(*hdr[7:10]); length = from7(*hdr[10:13])
     lstart = from7(*hdr[13:16]); lend = from7(*hdr[16:19]); lmode = hdr[19]
     nb = bytes_per_word(bits); spp = 120 // nb
     link.say("RX header: format=%d period=%d length=%d loop=%d..%d mode=0x%02x" % (bits, period, length, lstart, lend, lmode))
+    if fault == "wait": link.send(wait(dev, 0), "wait before header ack")    # back to back, as an Akai S3000XL does
     link.send(ack(dev, 0), "ack header")
     got, bad, expect = [], 0, (length + spp - 1) // spp
     pp = 0
@@ -133,6 +155,10 @@ def receive(link, hdr, result_path):
         if m is None: link.say("FAIL timeout waiting for packet", pp); break
         if len(m) != 127 or m[3] != 0x02: link.say("RX unexpected", len(m), m[:6]); continue
         if checksum(m) != m[125]: bad += 1; link.say("RX bad checksum packet", m[4]); link.send(nak(dev, m[4]), "nak"); continue
+        if fault and pp == FAULT_AT and fault_ok is None:
+            fault_ok, fault_note = fault_answer(link, dev, pp, fault); link.say("FAULT", fault_note)
+            if fault == "nak": continue              # not kept: the sender must send it again
+            if fault == "cancel": break
         if m[4] != (pp & 0x7f): link.say("RX packet number", m[4], "expected", pp & 0x7f)
         data = m[5:125]
         for i in range(spp): got.append(decode_word(data[i * nb:(i + 1) * nb], bits))
@@ -145,7 +171,8 @@ def receive(link, hdr, result_path):
             extra += 1; link.say("RX EXTRA packet", m[4]); link.send(ack(dev, m[4]), "ack extra")
     got = got[:length]
     json.dump(dict(format=bits, period=period, length=length, loop_start=lstart, loop_end=lend, loop_mode=lmode,
-                   packets=pp, expected_packets=expect, extra_packets=extra, bad_checksums=bad, samples=got), open(result_path, "w"))
+                   packets=pp, expected_packets=expect, extra_packets=extra, bad_checksums=bad, samples=got,
+                   fault=fault, fault_ok=fault_ok, fault_note=fault_note), open(result_path, "w"))
     link.say("receive complete", pp, "packets")
 
 def main():
@@ -157,6 +184,7 @@ def main():
     ap.add_argument("--run-for", type=float, default=120)
     ap.add_argument("--rt-splice", help="hex real-time byte (e.g. f8) to insert inside every served sysex message")
     ap.add_argument("--rt-every", type=int, default=40, help="insert it every N bytes (40 ~ a 120 BPM clock at 31250 baud)")
+    ap.add_argument("--send-fault", choices=["nak", "wait", "cancel"], help="answer packet 2 of a Send with this instead of ACK")
     a = ap.parse_args()
     global RT_SPLICE
     if a.rt_splice: RT_SPLICE = (int(a.rt_splice, 16), max(1, a.rt_every))
@@ -167,7 +195,7 @@ def main():
         if not m: continue
         link.say("RX", len(m), "bytes", m[:8])
         if len(m) >= 5 and m[1] == 0x7e and m[3] == 0x03: serve(link, m[2], samples, a.bits, a.rate)
-        elif len(m) == 21 and m[3] == 0x01: receive(link, m, a.result)
+        elif len(m) == 21 and m[3] == 0x01: receive(link, m, a.result, a.send_fault)
     link.say("sampler done")
 
 if __name__ == "__main__": main()

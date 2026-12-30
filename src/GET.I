@@ -16,7 +16,11 @@ void NAK(unsigned char d,
          unsigned char p);
 short mouse_control(short flag);
 void hndl_send(SD_HEADER *samp);
+short get_handshake(void);
+short send_until_ack(short last_byte,
+                     char *msg);
 short transmit_stnd_data(SD_HEADER *samp,
+                         STND_HEADER *h,
                          short truncate,
                          short bits);
 void pack_header(STND_HEADER *h,
